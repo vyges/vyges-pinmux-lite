@@ -23,6 +23,12 @@ Lightweight pin multiplexer with native TL-UL slave interface. Vyges original IP
 | 0x1C   | PIN_PULL  | RW     | Pull enable per pin |
 | 0x20   | PIN_PULLSEL | RW   | Pull direction (1=up, 0=down) |
 
+## Bus Behaviour
+
+- One response per request, in the next cycle; it stays valid and unchanged until the host takes it.
+- Writes honour the byte enables.
+- An offset outside the register map, or an opcode other than Get, PutFullData and PutPartialData, changes nothing and returns `d_error`.
+
 ## Function Select
 
 | Value | Function |

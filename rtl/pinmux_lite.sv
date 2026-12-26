@@ -67,43 +67,24 @@ module pinmux_lite
 );
 
   // -------------------------------------------------------------------------
-  // TL-UL response logic
+  // TL-UL request
   // -------------------------------------------------------------------------
-  logic        req_valid;
-  logic        req_write;
-  logic [31:0] req_addr;
-  logic [31:0] req_wdata;
-  logic [7:0]  req_source;
-  logic [1:0]  req_size;
+  // A request is accepted unless a response is still waiting for the host: the
+  // response stays valid and unchanged until it is taken.
+  logic        rsp_valid_q;
+  logic        req_ready, req_valid, req_write, req_illegal, req_mapped;
+  logic [11:0] req_off;
+  logic [31:0] wmask, wbits;
 
-  logic        rsp_valid;
-  logic [31:0] rsp_rdata;
-  logic        rsp_error;
-
-  assign req_valid  = tl_i.a_valid;
-  assign req_write  = (tl_i.a_opcode == PutFullData) || (tl_i.a_opcode == PutPartialData);
-  assign req_addr   = tl_i.a_address;
-  assign req_wdata  = tl_i.a_data;
-  assign req_source = tl_i.a_source;
-  assign req_size   = tl_i.a_size;
-
-  assign tl_o.a_ready  = 1'b1;
-  assign tl_o.d_valid  = rsp_valid;
-  assign tl_o.d_opcode = tl_d_op_e'(req_write ? AccessAck : AccessAckData);
-  assign tl_o.d_param  = '0;
-  assign tl_o.d_size   = req_size;
-  assign tl_o.d_source = req_source;
-  assign tl_o.d_sink   = '0;
-  assign tl_o.d_data   = rsp_rdata;
-  assign tl_o.d_error  = rsp_error;
-  assign tl_o.d_user   = '0;
-
-  always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (!rst_ni)
-      rsp_valid <= 1'b0;
-    else
-      rsp_valid <= req_valid;
-  end
+  assign req_ready   = !rsp_valid_q || tl_i.d_ready;
+  assign req_valid   = tl_i.a_valid && req_ready;
+  assign req_write   = (tl_i.a_opcode == PutFullData) || (tl_i.a_opcode == PutPartialData);
+  // any other opcode changes nothing and is answered with an error
+  assign req_illegal = !req_write && (tl_i.a_opcode != Get);
+  assign req_off     = tl_i.a_address[11:0];
+  // only the enabled byte lanes are written
+  assign wmask = {{8{tl_i.a_mask[3]}}, {8{tl_i.a_mask[2]}}, {8{tl_i.a_mask[1]}}, {8{tl_i.a_mask[0]}}};
+  assign wbits = tl_i.a_data & wmask;
 
   // -------------------------------------------------------------------------
   // Registers
@@ -127,11 +108,31 @@ module pinmux_lite
   end
 
   // -------------------------------------------------------------------------
+  // Register read: the current value of the addressed register
+  // -------------------------------------------------------------------------
+  logic [31:0] rdata, wdata;
+
+  always_comb begin
+    rdata      = '0;
+    req_mapped = 1'b1;
+    case (req_off)
+      12'h000: for (int i = 0; i < 16 && i < NUM_PINS; i++) rdata[i*2 +: 2] = pin_func[i];
+      12'h004: for (int i = 16; i < 32 && i < NUM_PINS; i++) rdata[(i-16)*2 +: 2] = pin_func[i];
+      12'h010: rdata[NUM_PINS-1:0] = pin_oe;
+      12'h014: rdata[NUM_PINS-1:0] = pin_out;
+      12'h018: rdata[NUM_PINS-1:0] = pad_in_sync2;
+      12'h01C: rdata[NUM_PINS-1:0] = pin_pull;
+      12'h020: rdata[NUM_PINS-1:0] = pin_pullsel;
+      default: req_mapped = 1'b0;
+    endcase
+  end
+
+  // the byte lanes that are not enabled keep their value
+  assign wdata = (rdata & ~wmask) | wbits;
+
+  // -------------------------------------------------------------------------
   // Register write
   // -------------------------------------------------------------------------
-  logic [7:0] reg_offset;
-  assign reg_offset = req_addr[7:0];
-
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       for (int i = 0; i < NUM_PINS; i++) pin_func[i] <= 2'b00;  // default: GPIO
@@ -140,59 +141,54 @@ module pinmux_lite
       pin_pull    <= '0;
       pin_pullsel <= '0;
     end else if (req_valid && req_write) begin
-      case (reg_offset)
-        8'h00: begin  // PIN_FUNC[0]: pins 0-15
-          for (int i = 0; i < 16 && i < NUM_PINS; i++)
-            pin_func[i] <= req_wdata[i*2 +: 2];
-        end
-        8'h04: begin  // PIN_FUNC[1]: pins 16-31
-          for (int i = 0; i < 16 && (i + 16) < NUM_PINS; i++)
-            pin_func[i + 16] <= req_wdata[i*2 +: 2];
-        end
-        8'h10: pin_oe      <= req_wdata[NUM_PINS-1:0];
-        8'h14: pin_out     <= req_wdata[NUM_PINS-1:0];
-        8'h1C: pin_pull    <= req_wdata[NUM_PINS-1:0];
-        8'h20: pin_pullsel <= req_wdata[NUM_PINS-1:0];
+      case (req_off)
+        12'h000: for (int i = 0; i < 16 && i < NUM_PINS; i++) pin_func[i] <= wdata[i*2 +: 2];
+        12'h004: for (int i = 16; i < 32 && i < NUM_PINS; i++) pin_func[i] <= wdata[(i-16)*2 +: 2];
+        12'h010: pin_oe      <= wdata[NUM_PINS-1:0];
+        12'h014: pin_out     <= wdata[NUM_PINS-1:0];
+        12'h01C: pin_pull    <= wdata[NUM_PINS-1:0];
+        12'h020: pin_pullsel <= wdata[NUM_PINS-1:0];
         default: ;
       endcase
     end
   end
 
   // -------------------------------------------------------------------------
-  // Register read
+  // TL-UL response: in the next cycle, held while the host lets it wait
   // -------------------------------------------------------------------------
+  logic        rsp_write_q, rsp_error_q;
+  logic [31:0] rsp_data_q;
+  logic [7:0]  rsp_source_q;
+  logic [1:0]  rsp_size_q;
+
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      rsp_rdata <= '0;
-      rsp_error <= 1'b0;
-    end else if (req_valid && !req_write) begin
-      rsp_error <= 1'b0;
-      case (reg_offset)
-        8'h00: begin
-          rsp_rdata <= '0;
-          for (int i = 0; i < 16 && i < NUM_PINS; i++)
-            rsp_rdata[i*2 +: 2] <= pin_func[i];
-        end
-        8'h04: begin
-          rsp_rdata <= '0;
-          for (int i = 0; i < 16 && (i + 16) < NUM_PINS; i++)
-            rsp_rdata[i*2 +: 2] <= pin_func[i + 16];
-        end
-        8'h10: rsp_rdata <= {{(32-NUM_PINS){1'b0}}, pin_oe};
-        8'h14: rsp_rdata <= {{(32-NUM_PINS){1'b0}}, pin_out};
-        8'h18: rsp_rdata <= {{(32-NUM_PINS){1'b0}}, pad_in_sync2};
-        8'h1C: rsp_rdata <= {{(32-NUM_PINS){1'b0}}, pin_pull};
-        8'h20: rsp_rdata <= {{(32-NUM_PINS){1'b0}}, pin_pullsel};
-        default: begin
-          rsp_rdata <= '0;
-          rsp_error <= 1'b1;
-        end
-      endcase
-    end else begin
-      rsp_rdata <= '0;
-      rsp_error <= 1'b0;
+      rsp_valid_q  <= 1'b0;
+      rsp_write_q  <= 1'b0;
+      rsp_error_q  <= 1'b0;
+      rsp_data_q   <= '0;
+      rsp_source_q <= '0;
+      rsp_size_q   <= '0;
+    end else if (req_ready) begin
+      rsp_valid_q  <= req_valid;
+      rsp_write_q  <= req_write || req_illegal;
+      rsp_error_q  <= !req_mapped || req_illegal;
+      rsp_data_q   <= rdata;
+      rsp_source_q <= tl_i.a_source;
+      rsp_size_q   <= tl_i.a_size;
     end
   end
+
+  assign tl_o.a_ready  = req_ready;
+  assign tl_o.d_valid  = rsp_valid_q;
+  assign tl_o.d_opcode = rsp_write_q ? AccessAck : AccessAckData;
+  assign tl_o.d_param  = '0;
+  assign tl_o.d_size   = rsp_size_q;
+  assign tl_o.d_source = rsp_source_q;
+  assign tl_o.d_sink   = '0;
+  assign tl_o.d_data   = rsp_data_q;
+  assign tl_o.d_error  = rsp_error_q;
+  assign tl_o.d_user   = '0;
 
   // -------------------------------------------------------------------------
   // Pin mux logic
