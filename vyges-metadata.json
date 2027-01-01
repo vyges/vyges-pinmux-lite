@@ -9,7 +9,7 @@
   "owner": "Vyges Inc.",
   "maturity": "development",
   "created": "2026-03-28T15:24:56Z",
-  "updated": "2026-12-26T16:54:03Z",
+  "updated": "2027-01-01T18:21:46Z",
   "target": [
     "asic",
     "fpga"
@@ -165,52 +165,114 @@
   "registers": [
     {
       "name": "PIN_FUNC0",
-      "offset": "0x00",
-      "width": 32,
+      "offset": "0x000",
       "access": "RW",
-      "description": "Function select for pins 0-15 (2 bits per pin)"
+      "description": "Function select, 2 bits per pin, pins 0 to 15",
+      "width": 32,
+      "reset": "0x0",
+      "fields": [
+        {
+          "name": "FUNC",
+          "lsb": 0,
+          "width": 32,
+          "access": "RW",
+          "reset": "0x0"
+        }
+      ]
     },
     {
       "name": "PIN_FUNC1",
-      "offset": "0x04",
+      "offset": "0x004",
+      "access": "RO",
+      "description": "Function select, 2 bits per pin, pins 16 to 31",
       "width": 32,
-      "access": "RW",
-      "description": "Function select for pins 16-31"
+      "reset": "0x0"
     },
     {
       "name": "PIN_OE",
-      "offset": "0x10",
-      "width": 32,
+      "offset": "0x010",
       "access": "RW",
-      "description": "Output enable per pin"
+      "description": "Output enable per pin",
+      "width": 32,
+      "reset": "0x0",
+      "fields": [
+        {
+          "name": "PINS",
+          "lsb": 0,
+          "width": 16,
+          "access": "RW",
+          "reset": "0x0"
+        }
+      ]
     },
     {
       "name": "PIN_OUT",
-      "offset": "0x14",
-      "width": 32,
+      "offset": "0x014",
       "access": "RW",
-      "description": "GPIO output value per pin"
+      "description": "Output value per pin",
+      "width": 32,
+      "reset": "0x0",
+      "fields": [
+        {
+          "name": "PINS",
+          "lsb": 0,
+          "width": 16,
+          "access": "RW",
+          "reset": "0x0"
+        }
+      ]
     },
     {
       "name": "PIN_IN",
-      "offset": "0x18",
-      "width": 32,
+      "offset": "0x018",
       "access": "RO",
-      "description": "Sampled input value per pin (2-FF sync)"
+      "description": "Sampled input per pin, synchronized with two flip-flops",
+      "width": 32,
+      "reset": "0x0",
+      "hwext": true,
+      "fields": [
+        {
+          "name": "PINS",
+          "lsb": 0,
+          "width": 16,
+          "access": "RO",
+          "reset": "0x0"
+        }
+      ]
     },
     {
       "name": "PIN_PULL",
-      "offset": "0x1C",
-      "width": 32,
+      "offset": "0x01C",
       "access": "RW",
-      "description": "Pull enable per pin"
+      "description": "Pull enable per pin",
+      "width": 32,
+      "reset": "0x0",
+      "fields": [
+        {
+          "name": "PINS",
+          "lsb": 0,
+          "width": 16,
+          "access": "RW",
+          "reset": "0x0"
+        }
+      ]
     },
     {
       "name": "PIN_PULLSEL",
-      "offset": "0x20",
-      "width": 32,
+      "offset": "0x020",
       "access": "RW",
-      "description": "Pull direction (1=up, 0=down)"
+      "description": "Pull direction per pin: 1 up, 0 down",
+      "width": 32,
+      "reset": "0x0",
+      "fields": [
+        {
+          "name": "PINS",
+          "lsb": 0,
+          "width": 16,
+          "access": "RW",
+          "reset": "0x0"
+        }
+      ]
     }
   ],
   "parameters": [
