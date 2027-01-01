@@ -173,7 +173,9 @@ module pinmux_lite
       rsp_valid_q  <= req_valid;
       rsp_write_q  <= req_write || req_illegal;
       rsp_error_q  <= !req_mapped || req_illegal;
-      rsp_data_q   <= rdata;
+      // A write is answered with data 0: bus FIFOs clear the data of an AccessAck
+      // and keep its check bits, so any other data would arrive with wrong ones.
+      rsp_data_q   <= (req_write || req_illegal) ? '0 : rdata;
       rsp_source_q <= tl_i.a_source;
       rsp_size_q   <= tl_i.a_size;
     end
