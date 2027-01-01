@@ -1,0 +1,39 @@
+# The registers of this block. The list in vyges-metadata.json is made from this file, and a test holds it against the RTL.
+[params]
+NUM_PINS = 16
+[reg.PIN_FUNC0]
+at = 0x00
+access = "RW"
+text = "Function select, 2 bits per pin, pins 0 to 15"
+bits.FUNC = [0, "min(32, 2 * NUM_PINS)", "RW", 0]
+[reg.PIN_FUNC1]
+at = 0x04
+access = "RW"
+text = "Function select, 2 bits per pin, pins 16 to 31"
+bits.FUNC = [0, "max(0, 2 * (NUM_PINS - 16))", "RW", 0]
+[reg.PIN_OE]
+at = 0x10
+access = "RW"
+text = "Output enable per pin"
+bits.PINS = [0, "NUM_PINS", "RW", 0]
+[reg.PIN_OUT]
+at = 0x14
+access = "RW"
+text = "Output value per pin"
+bits.PINS = [0, "NUM_PINS", "RW", 0]
+[reg.PIN_IN]
+at = 0x18
+access = "RO"
+live = true
+text = "Sampled input per pin, synchronized with two flip-flops"
+bits.PINS = [0, "NUM_PINS", "RO", 0]
+[reg.PIN_PULL]
+at = 0x1c
+access = "RW"
+text = "Pull enable per pin"
+bits.PINS = [0, "NUM_PINS", "RW", 0]
+[reg.PIN_PULLSEL]
+at = 0x20
+access = "RW"
+text = "Pull direction per pin: 1 up, 0 down"
+bits.PINS = [0, "NUM_PINS", "RW", 0]
